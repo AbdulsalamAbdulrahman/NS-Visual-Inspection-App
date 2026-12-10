@@ -24,7 +24,7 @@
 #
 # Environment: KENS_BASE (the folder holding repo.git, releases, shared and app;
 # found automatically when run through <base>/app), PHP_BIN (full path; cron's default php may be another version),
-# COMPOSER_BIN.
+# COMPOSER_BIN (default: ~/bin/composer, or ~/bin/composer.phar when that's the file).
 
 set -Eeuo pipefail
 
@@ -36,7 +36,14 @@ if [ -z "${KENS_BASE:-}" ] && [ "$(basename "$(dirname "$script_dir")")" = "app"
 fi
 BASE="${KENS_BASE:?Set KENS_BASE to the deploy folder, e.g. KENS_BASE=\$HOME/bveic.kadunaelectric.com}"
 PHP="${PHP_BIN:-$(command -v php || true)}"
-COMPOSER="${COMPOSER_BIN:-$HOME/bin/composer}"
+# Composer: COMPOSER_BIN, else ~/bin/composer or ~/bin/composer.phar (whichever is a file).
+if [ -n "${COMPOSER_BIN:-}" ]; then
+    COMPOSER="$COMPOSER_BIN"
+elif [ -f "$HOME/bin/composer" ]; then
+    COMPOSER="$HOME/bin/composer"
+else
+    COMPOSER="$HOME/bin/composer.phar"
+fi
 KEEP=3
 
 REPO="$BASE/repo.git"
@@ -116,6 +123,7 @@ fi
 "$PHP" -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);' \
     || fail "$PHP is PHP $("$PHP" -r 'echo PHP_VERSION;'); KENS needs 8.4+. Set PHP_BIN (e.g. /usr/local/php85/bin/php) in the cron line."
 [ -f "$SHARED/.env" ] || fail "Missing $SHARED/.env. Run the first-time setup in docs/DEPLOY.md."
+[ -f "$COMPOSER" ] || fail "Composer not found at $COMPOSER (it must be a file, e.g. composer.phar). Set COMPOSER_BIN in the cron line."
 
 id="$(date '+%Y%m%d%H%M%S')-$short"
 release="$RELEASES/$id"
@@ -164,6 +172,7 @@ if [ -d "$LIVE/vendor" ]; then
 fi
 "$PHP" -d memory_limit=-1 "$COMPOSER" install --working-dir="$release" \
     --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress --quiet
+[ -f "$release/vendor/autoload.php" ] || { log "ERROR: composer install left no vendor/autoload.php (COMPOSER_BIN=$COMPOSER)."; false; }
 
 stage="migrations"
 "$PHP" "$release/artisan" migrate --force --no-interaction
