@@ -169,3 +169,36 @@ Design: a hand-written service worker (no new dependency) + IndexedDB via `idb`.
 - [x] DemoSeeder: one official per state; demo reports in every review state
 - [x] Tests (245), PHPStan, lint, types, build
 - [ ] Chrome check (needs a LECAN sign-in)
+
+## Move to KAEDCO's server (planned Dec 2026)
+Target: cPanel account `kadunael` on server.kadunaelectric.com (AlmaLinux 9, Apache + php-fpm, no root, shared with kadunaelectric.com and KEMAP). New address https://bveic.kadunaelectric.com. Move all data. New KAEDCO Monnify account.
+
+Facts (read-only survey, 10 Dec): PHP 8.4.28 and 8.5.13 at /opt/cpanel/ea-phpXX/root/usr/bin/php (CLI default is 8.0, so always the full path); all extensions present; Composer at ~/bin/composer; MySQL 8.0.46 on 127.0.0.1 (cPanel prefix `kadunael_`); git, node 20; crontab works; no supervisor or certbot (AutoSSL); outbound to github.com (HTTPS and SSH) and api.monnify.com OK; ~/.ssh already authenticates to GitHub as the KEMAP deploy key; mail = cPanel mailbox on server.kadunaelectric.com:465; disk 395 GB free.
+
+### A. Code changes (here, before the move)
+- [x] deploy/server-pull.sh: no domain default; finds its base through <base>/app, else KENS_BASE (old server's cron keeps working)
+- [x] Old-domain links keep working: emailed customer links are signed for kens.buildingelectcert.com.ng and fail on the new host. Accept signatures made for a configured legacy host (KENS_LEGACY_URL), with tests
+- [x] env.production.example, .env.example, DEPLOY.md (setup + move runbook), CLAUDE.md: cPanel paths, PHP path, MySQL 8, new domain
+- [x] QR default left on the old domain until the switch (production sets KENS_VERIFY_BASE_URL); test unchanged
+
+### B. Prepare the new server (no downtime)
+- [ ] cPanel: subdomain bveic.kadunaelectric.com, document root ~/bveic.kadunaelectric.com/public_html (later a symlink to app/public); MultiPHP: PHP 8.5; AutoSSL certificate; DNS A record (check who runs kadunaelectric.com DNS)
+- [ ] cPanel: database + user (kadunael_kens), mailbox no-reply@kadunaelectric.com (decided 10 Dec)
+- [ ] Separate deploy key for KENS with a Host alias (github-kens) so KEMAP's key is untouched; add it read-only on the KENS repo
+- [ ] Bare clone, shared/.env (same APP_KEY as now, new APP_URL, KENS_VERIFY_BASE_URL, DB, MAIL, Monnify sandbox/new keys), first deploy with server-pull.sh, cron lines with KENS_BASE and PHP_BIN
+- [ ] Smoke test on the empty database: sign-in page, /up, queue email, scheduler
+
+### C. Cutover (maintenance window, ~1 h)
+- [ ] Before: tell inspectors to sync offline drafts (drafts saved only on a phone live under the old address and won't follow); no pending payments (resolve or wait)
+- [ ] Old site: `artisan down`; let the queue drain
+- [ ] Data: old MariaDB 11.4 → new MySQL 8.0. Schema from `artisan migrate` on the new side; data-only dump from the old side (no create statements, skip migrations/sessions/cache/jobs tables), strip MariaDB's sandbox first line, import with foreign key checks off; compare row counts per table
+- [ ] Files: tar shared/storage/app/private (uploads, signatures, certificate signatory) and move it across (old host blocks inbound SSH: upload from old server to the new one with a temporary key, or download and upload through the panels)
+- [ ] New site: `artisan optimize`, check a few reports, receipts, certificates and photos
+- [ ] Old domain: replace the site with a 301 redirect to https://bveic.kadunaelectric.com (same path and query), so printed certificate QR codes and emailed links keep working. Keep the old domain and hosting renewed for that
+- [ ] Monnify: KAEDCO account keys and contract code in .env, webhook https://bveic.kadunaelectric.com/webhooks/monnify; settlement sub-accounts must be re-created under the new account (saved sub-account codes belong to the old one); split stays off until then
+- [ ] Remove old crons (schedule:run, server-pull) once the new site is live; keep the old database and files as a backup for a few weeks
+
+### Open
+- Decided 10 Dec: repo stays in AbdulsalamAbdulrahman's GitHub; the user has KAEDCO cPanel access and will export the old database; sender no-reply@kadunaelectric.com
+- DNS for kadunaelectric.com: check Zone Editor in cPanel once the subdomain exists
+- Monnify KAEDCO account readiness (KYC, keys, sub-accounts) and what happens to the Jannats account

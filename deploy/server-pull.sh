@@ -2,7 +2,7 @@
 #
 # KENS pull deploy, run on the server by cron every minute (docs/DEPLOY.md):
 #
-#   * * * * * /bin/bash $HOME/domains/kens.buildingelectcert.com.ng/app/deploy/server-pull.sh >> $HOME/domains/kens.buildingelectcert.com.ng/deploy.log 2>&1
+#   * * * * * PHP_BIN=/opt/cpanel/ea-php85/root/usr/bin/php /bin/bash $HOME/bveic.kadunaelectric.com/app/deploy/server-pull.sh >> $HOME/bveic.kadunaelectric.com/deploy.log 2>&1
 #
 # GitHub Actions publishes a ready-to-run build to the `deploy` branch (the
 # host blocks inbound SSH, so the server pulls). When that branch has a new
@@ -14,18 +14,26 @@
 #   <base>/shared/.env            production settings (never in git)
 #   <base>/shared/storage/        uploads, logs, sessions — shared by every release
 #   <base>/app -> releases/<id>   the live release
-#   <base>/public_html -> app/public   web root (one-time setup)
+#   <base>/public_html -> app/public   web root (the subdomain's document root; one-time setup)
 #
 # Usage:
 #   server-pull.sh             deploy when there's a new commit (silent otherwise)
 #   server-pull.sh --force     deploy the latest commit even if it's live or failed before
 #   server-pull.sh --rollback  point app/ back at the previous release (migrations are not undone)
 #
-# Environment overrides: KENS_BASE, PHP_BIN, COMPOSER_BIN.
+# Environment: KENS_BASE (the folder holding repo.git, releases, shared and app;
+# found automatically when run through <base>/app), PHP_BIN (full path; cron's default php may be another version),
+# COMPOSER_BIN.
 
 set -Eeuo pipefail
 
-BASE="${KENS_BASE:-$HOME/domains/kens.buildingelectcert.com.ng}"
+# Run as <base>/app/deploy/server-pull.sh, the base is two folders up (through the
+# app symlink, not the release it points at). Run from anywhere else, set KENS_BASE.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -L)"
+if [ -z "${KENS_BASE:-}" ] && [ "$(basename "$(dirname "$script_dir")")" = "app" ]; then
+    KENS_BASE="$(dirname "$(dirname "$script_dir")")"
+fi
+BASE="${KENS_BASE:?Set KENS_BASE to the deploy folder, e.g. KENS_BASE=\$HOME/bveic.kadunaelectric.com}"
 PHP="${PHP_BIN:-$(command -v php || true)}"
 COMPOSER="${COMPOSER_BIN:-$HOME/bin/composer}"
 KEEP=3
