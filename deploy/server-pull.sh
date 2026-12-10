@@ -12,6 +12,7 @@
 #   <base>/repo.git               bare clone of the deploy branch (read-only deploy key)
 #   <base>/releases/<id>/         one directory per release; the last 3 are kept
 #   <base>/shared/.env            production settings (never in git)
+#   <base>/shared/htaccess.prepend   optional server-only lines put on top of public/.htaccess
 #   <base>/shared/storage/        uploads, logs, sessions — shared by every release
 #   <base>/app -> releases/<id>   the live release
 #   <base>/public_html -> app/public   web root (the subdomain's document root; one-time setup)
@@ -147,6 +148,14 @@ rm -rf "$release/storage"
 ln -s "$SHARED/storage" "$release/storage"
 ln -sfn "$SHARED/.env" "$release/.env"
 mkdir -p "$release/bootstrap/cache"
+
+# Server-only web settings (e.g. cPanel's PHP handler, which normally lives in
+# the document root's .htaccess that the release replaces) go on top of the
+# release's public/.htaccess.
+if [ -f "$SHARED/htaccess.prepend" ]; then
+    { cat "$SHARED/htaccess.prepend"; printf '\n'; cat "$release/public/.htaccess"; } > "$release/public/.htaccess.new"
+    mv -f "$release/public/.htaccess.new" "$release/public/.htaccess"
+fi
 
 stage="composer"
 # Start from the live vendor/ so Composer only fetches what changed.

@@ -116,6 +116,23 @@ moving data, so links already emailed and existing sessions stay valid. On a
 brand-new install, generate one with
 `$PHP -r "echo 'base64:'.base64_encode(random_bytes(32)), PHP_EOL;"`.
 
+The subdomain's PHP version is set by cPanel's handler block in its
+document root's `.htaccess`, which the link below replaces. Copy that block
+(from `# php -- BEGIN cPanel-generated handler` to `# php -- END …`, with
+`ea-php85`) into `shared/htaccess.prepend`; every deploy puts it on top of the
+release's `public/.htaccess`:
+
+```bash
+sed -n '/# php -- BEGIN cPanel-generated handler/,/# php -- END cPanel-generated handler/p' \
+  ~/public_html/bveic.kadunaelectric.com/.htaccess > shared/htaccess.prepend
+cat shared/htaccess.prepend    # must show AddHandler application/x-httpd-ea-php85
+```
+
+The main site's `~/public_html/.htaccess` also applies to the subdomain's path.
+Its `RedirectMatch 404` rules block URLs whose second segment is `app`,
+`config`, `storage`, `vendor` and similar; no KENS route uses those
+(`tests/Feature/HostingCompatibilityTest.php` keeps it that way).
+
 ```bash
 # app/ must not exist yet: the script manages it as a symlink.
 git -C repo.git show deploy:deploy/server-pull.sh > ~/kens-pull.sh
