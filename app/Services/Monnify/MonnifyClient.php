@@ -172,9 +172,19 @@ class MonnifyClient
         return (string) ($data['accountName'] ?? throw new MonnifyException('Monnify did not return an account name.'));
     }
 
-    /** A settlement sub-account; returns its code. */
+    /**
+     * A settlement sub-account; returns its code. The Monnify account is shared
+     * with KEMAP, so a sub-account already registered for this bank account is
+     * reused rather than duplicated.
+     */
     public function createSubAccount(string $bankCode, string $accountNumber, string $email): string
     {
+        $existing = $this->existingSubAccount($bankCode, $accountNumber);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         $response = $this->authorised()->post('/api/v1/sub-accounts', [[
             'currencyCode' => 'NGN',
             'bankCode' => $bankCode,
@@ -190,6 +200,22 @@ class MonnifyClient
         }
 
         return $code;
+    }
+
+    private function existingSubAccount(string $bankCode, string $accountNumber): ?string
+    {
+        $accounts = $this->responseBody($this->authorised()->get('/api/v1/sub-accounts'), 'list the sub-accounts');
+
+        foreach ($accounts as $account) {
+            if (is_array($account)
+                && (string) ($account['accountNumber'] ?? '') === $accountNumber
+                && (string) ($account['bankCode'] ?? '') === $bankCode
+                && is_string($account['subAccountCode'] ?? null)) {
+                return $account['subAccountCode'];
+            }
+        }
+
+        return null;
     }
 
     private function http(): PendingRequest

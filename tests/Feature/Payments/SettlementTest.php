@@ -161,6 +161,27 @@ test('accounts are checked on Monnify\'s v2 endpoint', function () {
     Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/v2/disbursements/account/validate?'));
 });
 
+test('a sub-account already on the Monnify account for the same bank account is reused', function () {
+    MonnifyFake::configure();
+    Http::fake([
+        '*/auth/login' => Http::response(['requestSuccessful' => true, 'responseBody' => ['accessToken' => 't', 'expiresIn' => 3600]]),
+        '*/api/v1/banks' => Http::response(['requestSuccessful' => true, 'responseBody' => [['code' => '058', 'name' => 'GTBank']]]),
+        '*/account/validate*' => Http::response(['requestSuccessful' => true, 'responseBody' => ['accountName' => 'AMINA BELLO']]),
+        '*/api/v1/sub-accounts' => Http::response(['requestSuccessful' => true, 'responseBody' => [
+            ['subAccountCode' => 'MFY_OTHER', 'accountNumber' => '9999999999', 'bankCode' => '058'],
+            ['subAccountCode' => 'MFY_KEMAP', 'accountNumber' => '0123456789', 'bankCode' => '058'],
+        ]]),
+    ]);
+    $user = User::factory()->contractor()->create();
+
+    $this->actingAs($user)
+        ->post(route('profile.documents.bank'), ['bank_code' => '058', 'account_number' => '0123456789'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->contractorProfile->fresh()->sub_account_code)->toBe('MFY_KEMAP');
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), 'sub-accounts'));
+});
+
 test('a Monnify endpoint problem is not reported as a bad account', function () {
     MonnifyFake::configure();
     Http::fake([
