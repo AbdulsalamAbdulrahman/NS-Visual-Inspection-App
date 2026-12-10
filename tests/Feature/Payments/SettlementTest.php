@@ -144,3 +144,35 @@ test('an account the bank rejects is refused', function () {
         ->post(route('profile.documents.bank'), ['bank_code' => '058', 'account_number' => '0123456789'])
         ->assertSessionHasErrors('account_number');
 });
+
+test('accounts are checked on Monnify\'s v2 endpoint', function () {
+    MonnifyFake::configure();
+    Http::fake([
+        '*/auth/login' => Http::response(['requestSuccessful' => true, 'responseBody' => ['accessToken' => 't', 'expiresIn' => 3600]]),
+        '*/api/v1/banks' => Http::response(['requestSuccessful' => true, 'responseBody' => [['code' => '058', 'name' => 'GTBank']]]),
+        '*/account/validate*' => Http::response(['requestSuccessful' => true, 'responseBody' => ['accountName' => 'AMINA BELLO']]),
+        '*/api/v1/sub-accounts' => Http::response(['requestSuccessful' => true, 'responseBody' => [['subAccountCode' => 'MFY_SUB_1']]]),
+    ]);
+
+    $this->actingAs(User::factory()->contractor()->create())
+        ->post(route('profile.documents.bank'), ['bank_code' => '058', 'account_number' => '0123456789'])
+        ->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), '/api/v2/disbursements/account/validate?'));
+});
+
+test('a Monnify endpoint problem is not reported as a bad account', function () {
+    MonnifyFake::configure();
+    Http::fake([
+        '*/auth/login' => Http::response(['requestSuccessful' => true, 'responseBody' => ['accessToken' => 't', 'expiresIn' => 3600]]),
+        '*/api/v1/banks' => Http::response(['requestSuccessful' => true, 'responseBody' => [['code' => '058', 'name' => 'GTBank']]]),
+        '*/account/validate*' => Http::response(['requestSuccessful' => false, 'responseCode' => '99', 'responseMessage' => 'This API endpoint has been deprecated and is no longer available.'], 422),
+    ]);
+    $user = User::factory()->contractor()->create();
+
+    $this->actingAs($user)
+        ->post(route('profile.documents.bank'), ['bank_code' => '058', 'account_number' => '0123456789'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->contractorProfile->fresh()->sub_account_code)->toBeNull();
+});

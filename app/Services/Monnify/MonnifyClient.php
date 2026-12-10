@@ -152,12 +152,18 @@ class MonnifyClient
     /** The account holder's name, from the bank. */
     public function accountName(string $accountNumber, string $bankCode): string
     {
-        $response = $this->authorised()->get('/api/v1/disbursements/account/validate', [
+        // v1 was retired on live Monnify (422 "This API endpoint has been deprecated").
+        $response = $this->authorised()->get('/api/v2/disbursements/account/validate', [
             'accountNumber' => $accountNumber,
             'bankCode' => $bankCode,
         ]);
 
-        if (in_array($response->status(), [400, 422], true)) {
+        $message = (string) ($response->json('responseMessage') ?? '');
+
+        // A rejected account, not a Monnify problem (retired endpoint, missing permission):
+        // those stay MonnifyExceptions, so the account is saved and checked again later.
+        if (in_array($response->status(), [400, 422], true)
+            && preg_match('/deprecat|endpoint|not available|permission|not (allowed|authori[sz]ed|enabled)/i', $message) !== 1) {
             throw new InvalidBankAccount('The bank did not recognise this account.');
         }
 

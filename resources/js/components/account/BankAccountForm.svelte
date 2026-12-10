@@ -1,7 +1,7 @@
 <script lang="ts">
     import { useForm } from '@inertiajs/svelte';
     import Button from '@/components/Button.svelte';
-    import Select from '@/components/form/Select.svelte';
+    import SearchSelect from '@/components/form/SearchSelect.svelte';
 
     type Props = {
         bank: { name: string | null; number: string | null; accountName: string | null } | null;
@@ -33,8 +33,8 @@
     {#if bank && !editing}
         <p class="text-sm"><b>{bank.accountName ?? 'Waiting for the bank to confirm'}</b><br /><span class="font-mono">{bank.number}</span> · {bank.name}</p>
         <Button variant="outline" size="sm" class="h-11 w-fit border-[1.5px]" onclick={() => (editing = true)}>Change</Button>
-        {:else}
-        <Select id="bank-{label}" size="md" {options} placeholder="Choose bank" bind:value={form.bank_code} />
+    {:else}
+        <SearchSelect id="bank-{label}" size="md" {options} placeholder="Type or choose a bank" empty="No bank matches that name" bind:value={form.bank_code} />
         <input
             aria-label="Account number"
             inputmode="numeric"
