@@ -116,6 +116,9 @@ moving data, so links already emailed and existing sessions stay valid. On a
 brand-new install, generate one with
 `$PHP -r "echo 'base64:'.base64_encode(random_bytes(32)), PHP_EOL;"`.
 
+Composer on this account is `~/bin/composer.phar` (`~/bin/composer` is a
+folder); the script finds it, or set `COMPOSER_BIN` in the cron line.
+
 The subdomain's PHP version is set by cPanel's handler block in its
 document root's `.htaccess`, which the link below replaces. Copy that block
 (from `# php -- BEGIN cPanel-generated handler` to `# php -- END …`, with
@@ -235,6 +238,8 @@ cd "$BASE"
 
 # MariaDB 11 adds a first line MySQL can't read.
 sed -i '1{/enable the sandbox mode/d}' kens-data.sql
+# A migration seeds settlement_parties; the dump brings the old server's rows.
+$PHP app/artisan tinker --execute 'DB::table("settlement_parties")->delete();'
 { echo "SET FOREIGN_KEY_CHECKS=0;"; cat kens-data.sql; echo "SET FOREIGN_KEY_CHECKS=1;"; } \
   | mysql -u kadunael_kens -p kadunael_kens
 
