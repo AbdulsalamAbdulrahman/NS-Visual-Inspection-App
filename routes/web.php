@@ -35,6 +35,7 @@ use App\Http\Controllers\Rep\InspectionController as RepInspectionController;
 use App\Http\Controllers\Rep\JobController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\VerifyController;
+use App\Http\Middleware\ValidateSignatureWithLegacyHost;
 use App\Models\ContractorProfile;
 use Illuminate\Support\Facades\Route;
 
@@ -47,7 +48,7 @@ Route::get('verify/{ticket}', VerifyController::class)
     ->name('verify');
 
 // The building owner's copies from emailed links: signed, no account (see DocumentUrls).
-Route::middleware(['signed', 'throttle:60,1'])->prefix('customer')->name('customer.')->group(function () {
+Route::middleware([ValidateSignatureWithLegacyHost::class, 'throttle:60,1'])->prefix('customer')->name('customer.')->group(function () {
     Route::get('inspections/{inspection}/receipt', [CustomerDocumentController::class, 'receipt'])->name('receipt');
     Route::get('inspections/{inspection}/certificate', [CustomerDocumentController::class, 'certificate'])->name('certificate');
     Route::get('inspections/{inspection}/report', [CustomerDocumentController::class, 'report'])->name('report');
