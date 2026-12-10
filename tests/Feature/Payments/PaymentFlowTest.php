@@ -166,5 +166,5 @@ test('the ticket page shows the ticket and a QR code to the verify page', functi
             ->where('ticket.qr', fn (string $uri) => str_starts_with($uri, 'data:image/svg+xml;base64,')));
 
     expect(TicketQr::verifyUrl('KE-NSD-2026-000123'))
-        ->toBe('https://kens.buildingelectcert.com.ng/verify/KE-NSD-2026-000123');
+        ->toBe('https://bveic.kadunaelectric.com/verify/KE-NSD-2026-000123');
 });

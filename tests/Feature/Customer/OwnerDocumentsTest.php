@@ -16,7 +16,6 @@ use App\Support\DocumentUrls;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Payments\MonnifyFake;
 
@@ -151,22 +150,4 @@ test('images on the owner\'s report are served through signed links', function (
     $this->get($page['props']['report']['d']['signatureUrl'])->assertOk();
     $this->get($attachmentUrl)->assertOk();
     $this->get(route('customer.files.attachment', $photo))->assertForbidden();
-});
-
-test('owner links signed under the former address still open after the move', function () {
-    $inspection = paidInspection();
-
-    URL::forceRootUrl('https://kens.buildingelectcert.com.ng');
-    $oldLink = DocumentUrls::forOwner('receipt', $inspection);
-    URL::forceRootUrl(config('app.url'));
-
-    // The old domain redirects here with the same path and query.
-    $here = config('app.url').parse_url($oldLink, PHP_URL_PATH).'?'.parse_url($oldLink, PHP_URL_QUERY);
-
-    $this->get($here)->assertForbidden();
-
-    config(['kens.legacy_url' => parse_url($oldLink, PHP_URL_SCHEME).'://kens.buildingelectcert.com.ng']);
-
-    $this->get($here)->assertOk();
-    $this->get(str_replace('signature=', 'signature=0', $here))->assertForbidden();
 });

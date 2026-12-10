@@ -10,7 +10,7 @@ Build a web app for Kaduna Electric's **New Service Department (NSD)** that repl
 
 NSD admins see every submission and manage accounts and the fee. Service reps see and print only the submissions in their 1 to 3 assigned service areas.
 
-- **Production URL:** `https://kens.buildingelectcert.com.ng`
+- **Production URL:** `https://bveic.kadunaelectric.com`
 - **Hosting:** DirectAdmin shared hosting. Read "Hosting constraints" before making any infrastructure choice.
 - **Designs:** the finished UI designs are in GitHub repo `AbdulsalamAbdulrahman/NS-Visual-Inspection-App`, branch `design`. **They are the source of truth for layout, copy, states and visual style.**
 
@@ -43,7 +43,7 @@ The production server is shared hosting. It has been checked and has:
 - PHP 8.5 with OPcache, `pdo_mysql`, `gd`, `imagick`, `exif`, `intl`, `bcmath`, `zip`, `sodium` and `fileinfo`. `proc_open` is allowed.
 - `memory_limit` 128M, upload/post max 64M, no execution time limit.
 - MariaDB 11.4, git 2.43, and Composer at `~/bin/composer`.
-- App path: `/home/buildin4/domains/kens.buildingelectcert.com.ng/app`.
+- App path: `/home/kadunael/bveic.kadunaelectric.com/app`.
 - Document root already set to `.../app/public`.
 
 These shape the build:
@@ -308,7 +308,7 @@ Payment is the last step. **A submission only goes through after Monnify confirm
   - The page is the same for every role, but access is still checked against role and area.
   - On phones, show the PR-03 full-screen preview with Print and Share as PDF actions. Use `window.print()`, and `navigator.share` where it's available.
 - **QR / public verification**
-  - The QR code encodes `https://kens.buildingelectcert.com.ng/verify/{ticket_no}`.
+  - The QR code encodes `https://bveic.kadunaelectric.com/verify/{ticket_no}`.
   - That public, rate-limited page shows only:
     - the ticket
     - that the report is valid and submitted
@@ -461,7 +461,7 @@ Don't add other third-party skills. `CLAUDE.md` captures the conventions.
 2. `rsync` `public/build/` to the server.
 3. Over SSH, run:
    ```bash
-   cd ~/domains/kens.buildingelectcert.com.ng/app
+   cd ~/bveic.kadunaelectric.com/app
    git pull
    php -d memory_limit=-1 ~/bin/composer install --no-dev -o
    php artisan migrate --force
@@ -473,7 +473,7 @@ Keep the SSH host in an env variable. **Commit `public/build` to git: no.** Keep
 
 `docs/DEPLOY.md` must cover:
 - the first-time server setup: `.env`, `key:generate`, `app:create-admin`
-- the cron line, using the PHP CLI path from `which php`: `* * * * * php /home/buildin4/domains/kens.buildingelectcert.com.ng/app/artisan schedule:run >> /dev/null 2>&1`
+- the cron line, using the PHP CLI path from `which php`: `* * * * * php /home/kadunael/bveic.kadunaelectric.com/app/artisan schedule:run >> /dev/null 2>&1`
 - SMTP settings for a transactional mail provider
 - the Monnify webhook URL to register
 
@@ -533,7 +533,7 @@ Laravel 13 (PHP 8.5), Inertia v3 + Svelte 5 (runes) + TypeScript, Tailwind v4, F
 User (hasOne ContractorProfile; belongsToMany ServiceArea for reps; hasMany Inspection as contractor) · Inspection (belongsTo User contractor, ServiceArea; hasMany InspectionCircuit, InspectionAttachment, Payment) · Payment · FeeSchedule · TicketCounter · ServiceArea.
 
 ## Environment notes
-MONNIFY_BASE_URL, MONNIFY_API_KEY, MONNIFY_SECRET_KEY, MONNIFY_CONTRACT_CODE, NSD_PHONE, NSD_EMAIL, MAIL_* (transactional SMTP), DEPLOY_SSH_HOST. Production path: /home/buildin4/domains/kens.buildingelectcert.com.ng/app (docroot app/public). Server Composer: php -d memory_limit=-1 ~/bin/composer.
+MONNIFY_BASE_URL, MONNIFY_API_KEY, MONNIFY_SECRET_KEY, MONNIFY_CONTRACT_CODE, NSD_PHONE, NSD_EMAIL, MAIL_* (transactional SMTP), DEPLOY_SSH_HOST. Production path: /home/kadunael/bveic.kadunaelectric.com/app (docroot app/public). Server Composer: php -d memory_limit=-1 ~/bin/composer.
 
 ## Workflow
 - Plan in tasks/todo.md for anything with 3+ steps; decisions in tasks/decisions.md; lessons from corrections in tasks/lessons.md.

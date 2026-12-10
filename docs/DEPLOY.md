@@ -2,9 +2,8 @@
 
 KENS runs on KAEDCO's server at **https://bveic.kadunaelectric.com**: the cPanel
 account `kadunael` on server.kadunaelectric.com, which also hosts
-kadunaelectric.com and KEMAP. Until the move (see [Moving from the old
-server](#moving-from-the-old-server)) it ran on DirectAdmin shared hosting at
-kens.buildingelectcert.com.ng, which now redirects here.
+kadunaelectric.com and KEMAP. A test copy ran on DirectAdmin hosting at kens.buildingelectcert.com.ng
+until December 2026; it was never public and has been dropped.
 
 Push to `main` and the site updates itself within a few minutes.
 
@@ -111,9 +110,8 @@ nano shared/.env
 ```
 
 In `shared/.env` fill in `DB_PASSWORD`, `MAIL_PASSWORD` and the Monnify keys.
-For `APP_KEY`, **copy the value from the old server's `shared/.env`** when
-moving data, so links already emailed and existing sessions stay valid. On a
-brand-new install, generate one with
+For `APP_KEY`, keep the current value when rebuilding a server (signed links
+and stored sessions depend on it). On a brand-new install, generate one with
 `$PHP -r "echo 'base64:'.base64_encode(random_bytes(32)), PHP_EOL;"`.
 
 Composer on this account is `~/bin/composer.phar` (`~/bin/composer` is a
@@ -167,10 +165,12 @@ releases; it finds `$BASE` from its own path.
 
 ### 5. Data
 
-Moving from the old server: follow [Moving from the old server](#moving-from-the-old-server)
-before anyone uses the new site.
+Load data only once, before anyone uses the site (the December 2026 move
+imported a data-only dump: tables created by `migrate`, the
+`settlement_parties` rows a migration seeds deleted first, then the dump
+imported with foreign-key checks off).
 
-On a brand-new install instead, load the 23 area offices and create the first admin:
+On a brand-new install, load the 23 area offices and create the first admin:
 
 ```bash
 $PHP $BASE/app/artisan db:seed --class=ServiceAreaSeeder --force
@@ -194,88 +194,6 @@ Keep `MONNIFY_VERIFY_SIGNATURE=false` on the sandbox; set it to `true` with the
 live keys. Settlement sub-accounts belong to one Monnify account: after changing
 accounts, set the parties' accounts again (Admin → Settlements) and have
 inspectors re-save their bank details before turning `MONNIFY_SPLIT_ENABLED` on.
-
-## Moving from the old server
-
-The old site is DirectAdmin account `buildin4`,
-`~/domains/kens.buildingelectcert.com.ng` (`$OLD` below), MariaDB 11.4. The
-new one is MySQL 8.0, so the tables are created by the app's own migrations
-and only the data is copied. Both servers deploy the same `deploy` branch, so
-they're on the same migration.
-
-**Before the window**
-1. New site set up and working on its empty database (steps 1–4 above).
-2. Tell inspectors to sync: reports saved only on a phone belong to the old
-   address and won't move. Everyone signs in again on the new address.
-3. No payment should be pending (Admin → Payments). Pending ones would be
-   checked against the new Monnify account, which doesn't know them.
-
-**On the old server**
-```bash
-OLD=~/domains/kens.buildingelectcert.com.ng
-PHP=/usr/local/php85/bin/php
-$PHP $OLD/app/artisan down
-# Wait until queued email has gone: this should print 0.
-$PHP $OLD/app/artisan tinker --execute 'echo DB::table("jobs")->count();'
-
-# Data only, without the tables the new site fills itself.
-DB=buildin4_kens
-mariadb-dump -u buildin4_kens -p --single-transaction --no-create-info \
-  --complete-insert --skip-triggers \
-  --ignore-table=$DB.migrations --ignore-table=$DB.sessions \
-  --ignore-table=$DB.cache --ignore-table=$DB.cache_locks \
-  --ignore-table=$DB.jobs --ignore-table=$DB.job_batches \
-  $DB > ~/kens-data.sql
-
-# Uploads, signatures and the certificate signatory.
-tar -czf ~/kens-files.tar.gz -C $OLD/shared/storage/app private
-```
-(phpMyAdmin works too: Export → Custom → "Data" only, same tables left out.)
-
-Copy `kens-data.sql` and `kens-files.tar.gz` to the new server's
-`~/bveic.kadunaelectric.com/` (download through DirectAdmin's File Manager,
-upload through cPanel's). Never into `public_html`.
-
-**On the new server**
-```bash
-BASE=~/bveic.kadunaelectric.com
-PHP=/opt/cpanel/ea-php85/root/usr/bin/php
-cd "$BASE"
-
-# MariaDB 11 adds a first line MySQL can't read.
-sed -i '1{/enable the sandbox mode/d}' kens-data.sql
-# A migration seeds settlement_parties; the dump brings the old server's rows.
-$PHP app/artisan tinker --execute 'DB::table("settlement_parties")->delete();'
-{ echo "SET FOREIGN_KEY_CHECKS=0;"; cat kens-data.sql; echo "SET FOREIGN_KEY_CHECKS=1;"; } \
-  | mysql -u kadunael_kens -p kadunael_kens
-
-tar -xzf kens-files.tar.gz -C shared/storage/app
-$PHP app/artisan optimize
-$PHP app/artisan queue:restart
-```
-
-Compare row counts on both servers; they should match table by table:
-```bash
-$PHP app/artisan tinker --execute 'foreach (["users","inspections","inspection_circuits","inspection_attachments","payments","fee_schedules","service_areas","settings"] as $t) echo $t, " ", DB::table($t)->count(), PHP_EOL;'
-```
-Then open a few reports, receipts, certificates and photos on the new site.
-
-**Switch the old address over**
-1. Remove both of the old site's cron lines (DirectAdmin → Cron Jobs) so it
-   stops deploying and sending mail.
-2. Replace its document root with a redirect that keeps the path and query, so
-   printed QR codes and emailed links land on the new site:
-   ```bash
-   cd ~/domains/kens.buildingelectcert.com.ng
-   mv public_html public_html.app
-   mkdir public_html
-   printf '%s\n' 'RewriteEngine On' 'RewriteRule ^(.*)$ https://bveic.kadunaelectric.com/$1 [R=301,L]' > public_html/.htaccess
-   ```
-3. Keep the old domain registered and its SSL renewing: certificates printed
-   before the move point to it. Emailed owner links keep working through
-   `KENS_LEGACY_URL`.
-4. Keep `kens-data.sql`, `kens-files.tar.gz` and the old database for a few
-   weeks as a backup, then delete them from both servers.
 
 ## What runs on its own
 

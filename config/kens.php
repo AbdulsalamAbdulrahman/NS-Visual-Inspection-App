@@ -28,20 +28,7 @@ return [
     |
     */
 
-    'verify_base_url' => env('KENS_VERIFY_BASE_URL', 'https://kens.buildingelectcert.com.ng'),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Former address
-    |--------------------------------------------------------------------------
-    |
-    | Where the app lived before moving to KAEDCO's server. That domain now
-    | redirects here; owner links already emailed were signed for it and stay
-    | valid. Leave empty when there was no earlier address.
-    |
-    */
-
-    'legacy_url' => env('KENS_LEGACY_URL'),
+    'verify_base_url' => env('KENS_VERIFY_BASE_URL', 'https://bveic.kadunaelectric.com'),
 
     /*
     |--------------------------------------------------------------------------
