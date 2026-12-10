@@ -152,12 +152,18 @@ class MonnifyClient
     /** The account holder's name, from the bank. */
     public function accountName(string $accountNumber, string $bankCode): string
     {
-        $response = $this->authorised()->get('/api/v1/disbursements/account/validate', [
+        // v1 was retired on live Monnify (422 "This API endpoint has been deprecated").
+        $response = $this->authorised()->get('/api/v2/disbursements/account/validate', [
             'accountNumber' => $accountNumber,
             'bankCode' => $bankCode,
         ]);
 
-        if (in_array($response->status(), [400, 422], true)) {
+        $message = (string) ($response->json('responseMessage') ?? '');
+
+        // A rejected account, not a Monnify problem (retired endpoint, missing permission):
+        // those stay MonnifyExceptions, so the account is saved and checked again later.
+        if (in_array($response->status(), [400, 422], true)
+            && preg_match('/deprecat|endpoint|not available|permission|not (allowed|authori[sz]ed|enabled)/i', $message) !== 1) {
             throw new InvalidBankAccount('The bank did not recognise this account.');
         }
 
@@ -166,9 +172,19 @@ class MonnifyClient
         return (string) ($data['accountName'] ?? throw new MonnifyException('Monnify did not return an account name.'));
     }
 
-    /** A settlement sub-account; returns its code. */
+    /**
+     * A settlement sub-account; returns its code. The Monnify account is shared
+     * with KEMAP, so a sub-account already registered for this bank account is
+     * reused rather than duplicated.
+     */
     public function createSubAccount(string $bankCode, string $accountNumber, string $email): string
     {
+        $existing = $this->existingSubAccount($bankCode, $accountNumber);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         $response = $this->authorised()->post('/api/v1/sub-accounts', [[
             'currencyCode' => 'NGN',
             'bankCode' => $bankCode,
@@ -184,6 +200,22 @@ class MonnifyClient
         }
 
         return $code;
+    }
+
+    private function existingSubAccount(string $bankCode, string $accountNumber): ?string
+    {
+        $accounts = $this->responseBody($this->authorised()->get('/api/v1/sub-accounts'), 'list the sub-accounts');
+
+        foreach ($accounts as $account) {
+            if (is_array($account)
+                && (string) ($account['accountNumber'] ?? '') === $accountNumber
+                && (string) ($account['bankCode'] ?? '') === $bankCode
+                && is_string($account['subAccountCode'] ?? null)) {
+                return $account['subAccountCode'];
+            }
+        }
+
+        return null;
     }
 
     private function http(): PendingRequest
