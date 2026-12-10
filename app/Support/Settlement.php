@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Splits an inspection fee by the settlement ratios. Shares round down to the
- * kobo and the remainder stays with Admin & KE HQ (the main account).
+ * kobo and the remainder goes to Admin & KE HQ.
  */
 final class Settlement
 {
@@ -46,20 +46,27 @@ final class Settlement
     }
 
     /**
-     * Monnify's incomeSplitConfig. The main account takes the rest, including
-     * the checkout charge, and bears Monnify's fee.
+     * Monnify's incomeSplitConfig. Every share goes to its party's sub-account
+     * and the checkout charge to the charges sub-account, which bears
+     * Monnify's fee, so the main (merchant) account keeps nothing.
      *
      * @param  list<array{party: Party, contractor_id: int|null, percentage_bp: int, amount_kobo: int, sub_account_code: string|null}>  $rows
      * @return list<array{subAccountCode: string, feePercentage: int, feeBearer: bool, splitAmount: float}>
      *
-     * @throws ValidationException when a party has no sub-account yet
+     * @throws ValidationException when a party or the charges account has no sub-account yet
      */
-    public static function monnifyConfig(array $rows): array
+    public static function monnifyConfig(array $rows, int $chargeKobo): array
     {
+        $chargesAccount = config('services.monnify.charges_sub_account');
+
+        if (! is_string($chargesAccount) || $chargesAccount === '') {
+            throw ValidationException::withMessages(['inspection' => "Payment can't start: no settlement account for checkout charges. Contact the New Service Department."]);
+        }
+
         $config = [];
 
         foreach ($rows as $row) {
-            if ($row['party'] === Party::AdminHq || $row['amount_kobo'] === 0) {
+            if ($row['amount_kobo'] === 0) {
                 continue;
             }
 
@@ -74,6 +81,13 @@ final class Settlement
                 'splitAmount' => round($row['amount_kobo'] / 100, 2),
             ];
         }
+
+        $config[] = [
+            'subAccountCode' => $chargesAccount,
+            'feePercentage' => 100,
+            'feeBearer' => true,
+            'splitAmount' => round($chargeKobo / 100, 2),
+        ];
 
         return $config;
     }

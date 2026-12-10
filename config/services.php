@@ -49,6 +49,9 @@ return [
         'charge_cap_kobo' => (int) env('MONNIFY_CHARGE_CAP_KOBO', 200_000),
         // Turn on once every settlement account is registered.
         'split_enabled' => (bool) env('MONNIFY_SPLIT_ENABLED', false),
+        // Sub-account that receives the checkout charge and bears Monnify's fee,
+        // so nothing is left in the main (merchant) account.
+        'charges_sub_account' => env('MONNIFY_CHARGES_SUB_ACCOUNT'),
     ],
 
 ];

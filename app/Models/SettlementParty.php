@@ -37,6 +37,6 @@ class SettlementParty extends Model
 
     public function hasOwnAccount(): bool
     {
-        return $this->key !== Party::Inspector && $this->key !== Party::AdminHq;
+        return $this->key !== Party::Inspector;
     }
 }

@@ -8,6 +8,7 @@ use App\Services\Monnify\InvalidBankAccount;
 use App\Services\Monnify\MonnifyClient;
 use App\Services\Monnify\MonnifyException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -37,7 +38,8 @@ class RegisterSettlementAccount
             $confirmed = $this->confirm($bankCode, $accountNumber, $email);
         } catch (InvalidBankAccount) {
             throw ValidationException::withMessages(['account_number' => 'The bank didn’t recognise this account. Check the number and bank.']);
-        } catch (MonnifyException|ConnectionException) {
+        } catch (MonnifyException|ConnectionException $e) {
+            Log::warning('Settlement account saved unconfirmed.', ['account' => $accountNumber, 'bank' => $bankCode, 'error' => $e->getMessage()]);
             $confirmed = ['account_name' => null, 'sub_account_code' => null];
         }
 
