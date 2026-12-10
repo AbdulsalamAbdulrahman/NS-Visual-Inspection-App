@@ -14,6 +14,13 @@ Schedule::command('queue:work --max-time=50 --sleep=3 --tries=3 --backoff=60')
     ->withoutOverlapping(5)
     ->runInBackground();
 
+// Payments pending up to 24 h are checked with Monnify every 2 minutes, so a
+// paid ticket doesn't depend on the webhook (KAEDCO's account sends it to KEMAP).
+Schedule::command('payments:check-pending')
+    ->everyTwoMinutes()
+    ->withoutOverlapping(10)
+    ->runInBackground();
+
 // AD-09: pending > 24 h → Abandoned, after a last check with Monnify.
 Schedule::command('payments:abandon-stale')
     ->hourly()

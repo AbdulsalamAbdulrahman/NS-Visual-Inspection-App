@@ -182,10 +182,16 @@ certificate signatory (Admin → More → Certificate).
 
 ### 6. Monnify
 
-Monnify dashboard (KAEDCO's account) → Settings → Webhook URL:
-`https://bveic.kadunaelectric.com/webhooks/monnify`. Keep
-`MONNIFY_VERIFY_SIGNATURE=false` on the sandbox; set it to `true` with the live
-keys. Settlement sub-accounts belong to one Monnify account: after changing
+KAEDCO's Monnify account already sends its webhook to KEMAP, and an account
+has one webhook URL. **Don't change it.** KENS confirms payments itself: on
+the contractor's return page, and every 2 minutes for anything still pending
+(`payments:check-pending`), so a paid ticket arrives within minutes with no
+webhook. If KENS's own webhook is ever wanted, KEMAP would have to forward
+notifications whose `paymentReference` starts with `KENS-` to
+`https://bveic.kadunaelectric.com/webhooks/monnify`.
+
+Keep `MONNIFY_VERIFY_SIGNATURE=false` on the sandbox; set it to `true` with the
+live keys. Settlement sub-accounts belong to one Monnify account: after changing
 accounts, set the parties' accounts again (Admin → Settlements) and have
 inspectors re-save their bank details before turning `MONNIFY_SPLIT_ENABLED` on.
 
@@ -278,6 +284,7 @@ The scheduler (first cron line) runs:
 | When | What |
 |---|---|
 | Every minute | Starts a queue worker in the background that checks every 3 s for 50 s, so queued email (login details, password resets, receipts, review emails) goes out within seconds. A failed send is retried twice, a minute apart. |
+| Every 2 minutes | `payments:check-pending`: payments pending between 2 minutes and 24 hours are checked with Monnify; paid ones are finalised (ticket issued). KENS doesn't depend on the webhook. |
 | Hourly | `payments:abandon-stale`: payments pending for 24 h are checked with Monnify once more; paid ones are finalised (ticket issued), the rest marked Abandoned. Nothing changes while Monnify is unreachable. |
 | Hourly | `settlements:confirm-accounts`: bank accounts saved while Monnify was unavailable are checked again; a rejected account is cleared and the inspector is sent back to onboarding. |
 | Daily | Prunes failed queue jobs older than 30 days and expired password-reset tokens |
@@ -289,8 +296,8 @@ The second cron line deploys new releases (see above).
 1. Get live keys from Monnify (API key, secret key, contract code).
 2. In `shared/.env` set `MONNIFY_BASE_URL=https://api.monnify.com`, the three
    keys, and `MONNIFY_VERIFY_SIGNATURE=true`.
-3. `$PHP $BASE/app/artisan optimize`, then set the live webhook URL in the
-   Monnify dashboard (same path: `/webhooks/monnify`).
+3. `$PHP $BASE/app/artisan optimize`. Leave the account's webhook URL as it is
+   (KEMAP's); see step 6 above.
 4. Make one real payment and check it on Admin → Payments.
 
 ## Backups
