@@ -42,7 +42,7 @@ main site's `public_html`:
 | `shared/.env` | production settings; never in git |
 | `shared/storage/` | uploads, logs, sessions; shared by all releases |
 | `app` → `releases/…` | the live release (symlink, switched by the script) |
-| `public_html` → `app/public` | the subdomain's document root (symlink) |
+| `~/public_html/bveic.kadunaelectric.com` → `$BASE/app/public` | the subdomain's document root, a symlink (cPanel only allows document roots under `public_html`) |
 | `deploy.log` | output of every deploy |
 
 ## First-time setup
@@ -53,7 +53,10 @@ as `kadunael`).
 ### 1. cPanel
 
 - **Subdomain**: Domains → Create A New Domain → `bveic.kadunaelectric.com`,
-  untick "Share document root", document root `bveic.kadunaelectric.com/public_html`.
+  untick "Share document root". cPanel puts its document root at
+  `~/public_html/bveic.kadunaelectric.com` and doesn't allow one outside
+  `public_html`; step 3 turns that folder into a link to the app, so nothing
+  else of KENS sits under the main site's web root.
 - **DNS**: if kadunaelectric.com's DNS is on this server, cPanel adds the record
   (check Zone Editor). Otherwise add an A record `bveic` → `129.121.78.118`
   where the domain's DNS is managed.
@@ -118,9 +121,12 @@ brand-new install, generate one with
 git -C repo.git show deploy:deploy/server-pull.sh > ~/kens-pull.sh
 KENS_BASE="$BASE" PHP_BIN="$PHP" bash ~/kens-pull.sh && rm ~/kens-pull.sh
 
-# Serve the live release from the subdomain's document root.
-rmdir public_html 2>/dev/null || mv public_html public_html.default
-ln -s app/public public_html
+# Serve the live release from the subdomain's document root. Check first that
+# the folder holds only cPanel's defaults (.htaccess, php.ini, .user.ini,
+# cgi-bin, .well-known) and that ~/public_html/.htaccess has nothing beyond
+# normal rewrites: Apache applies it to this path too.
+mv ~/public_html/bveic.kadunaelectric.com "$BASE/docroot.default"
+ln -s "$BASE/app/public" ~/public_html/bveic.kadunaelectric.com
 ```
 
 Open https://bveic.kadunaelectric.com. You should see the home page, and
