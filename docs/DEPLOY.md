@@ -339,5 +339,11 @@ up: they're rebuilt from GitHub.
   `~/.ssh/config` is missing; `ssh -T github-kens` shows why.
 - **`php … needs 8.4+`**: a command used the server's default PHP 8.0. Use the
   full `/opt/cpanel/ea-php85/root/usr/bin/php` path, including in cron.
+- **Page loads blank after a deploy (404 on `build/assets/app-….js`)**: PHP's
+  cache (OPcache) is still running the previous release. The script resets it
+  through the web server after each switch and logs a `WARNING` in
+  `deploy.log` if `/login` still links the old assets. To reset by hand, put a
+  randomly named file in `$BASE/app/public` containing
+  `<?php opcache_reset(); clearstatcache(true);`, open it once, then delete it.
 - **Site shows a 500 after a settings change**: run `$PHP $BASE/app/artisan optimize`
   (config is cached), then check the app log.

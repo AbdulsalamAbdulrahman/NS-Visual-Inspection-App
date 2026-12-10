@@ -82,6 +82,44 @@ switch_to() {
     mv -Tf "$BASE/app.next" "$LIVE"
 }
 
+# The site is served through the app symlink, and PHP-FPM's OPcache keeps
+# running the previous release's code after a switch (the CLI can't clear the
+# web server's cache). Reset it from inside the web server with a one-off,
+# randomly named script, then check /login links the new release's assets.
+reset_web_opcache() {
+    local dir="$1" url expected name attempt
+    url="$(grep -E '^APP_URL=' "$SHARED/.env" | tail -n 1 | cut -d= -f2- | tr -d "\"'" | sed 's:/*$::' || true)"
+    if [ -z "$url" ]; then
+        log "WARNING: APP_URL is not set; OPcache was not reset."
+        return 0
+    fi
+    expected="$("$PHP" -r '$m = json_decode((string) @file_get_contents($argv[1]), true) ?: []; foreach ($m as $e) { if (! empty($e["isEntry"]) && str_ends_with($e["file"], ".js")) { echo $e["file"]; break; } }' "$dir/public/build/manifest.json" 2>/dev/null || true)"
+    for attempt in 1 2 3; do
+        name="reset-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n').php"
+        printf '%s\n' '<?php if (function_exists("opcache_reset")) { opcache_reset(); } clearstatcache(true); echo "ok";' > "$dir/public/$name"
+        curl -fsS -m 20 -o /dev/null "$url/$name" 2>/dev/null || true
+        rm -f "$dir/public/$name"
+        if [ -z "$expected" ] || curl -fsS -m 20 "$url/login" 2>/dev/null | grep -qF "$expected"; then
+            return 0
+        fi
+        sleep 3
+    done
+    log "WARNING: $url/login still doesn't link $expected after resetting OPcache; the site may be serving the previous release."
+}
+
+# Keep the previous release's built assets in the new one, so pages already
+# open in a browser (or served before the cache reset) don't 404 on them.
+carry_assets() {
+    local from="$1" to="$2" file
+    [ -f "$from/public/build/manifest.json" ] || return 0
+    "$PHP" -r '$m = json_decode((string) file_get_contents($argv[1]), true) ?: []; $f = []; foreach ($m as $e) { $f[] = $e["file"]; foreach ($e["css"] ?? [] as $c) { $f[] = $c; } foreach ($e["assets"] ?? [] as $a) { $f[] = $a; } } echo implode("\n", array_unique($f)), "\n";' "$from/public/build/manifest.json" 2>/dev/null \
+        | while read -r file; do
+            if [ -n "$file" ] && [ -f "$from/public/build/$file" ] && [ ! -e "$to/public/build/$file" ]; then
+                cp -p "$from/public/build/$file" "$to/public/build/$file" || true
+            fi
+        done
+}
+
 live_release() {
     local target
     target="$(readlink "$LIVE" 2>/dev/null || true)"
@@ -97,6 +135,7 @@ if [ "$MODE" = "rollback" ]; then
     previous="$(ls -1 "$RELEASES" 2>/dev/null | sort | awk -v c="$current" '$0 < c' | tail -n 1)"
     [ -n "$previous" ] || fail "No earlier release to roll back to."
     switch_to "$previous"
+    reset_web_opcache "$RELEASES/$previous"
     # Hold back the newest commit on the branch so cron doesn't redeploy it.
     git -C "$REPO" rev-parse deploy > "$FAILED"
     log "Rolled back from $current to $previous. Push a fix (or run --force) to deploy again."
@@ -180,10 +219,16 @@ stage="migrations"
 stage="caches"
 "$PHP" "$release/artisan" optimize --no-interaction
 
+stage="assets"
+if [ -d "$LIVE/public/build" ]; then
+    carry_assets "$(cd "$LIVE" && pwd -P)" "$release"
+fi
+
 stage="switch"
 switch_to "$id"
 trap - ERR
 rm -f "$FAILED"
+reset_web_opcache "$release"
 
 # Queue workers started by the scheduler pick up the new code on their next run.
 "$PHP" "$LIVE/artisan" queue:restart --no-interaction >/dev/null 2>&1 || true
