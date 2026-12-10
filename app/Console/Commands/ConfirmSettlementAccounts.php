@@ -11,6 +11,7 @@ use App\Services\Monnify\InvalidBankAccount;
 use App\Services\Monnify\MonnifyException;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Retries accounts saved while Monnify was unavailable. One the bank rejects
@@ -49,7 +50,10 @@ class ConfirmSettlementAccounts extends Command
             $account->update($register->confirm((string) $account->bank_code, (string) $account->account_number, $email));
         } catch (InvalidBankAccount) {
             $account->update(['bank_code' => null, 'bank_name' => null, 'account_number' => null]);
-        } catch (MonnifyException|ConnectionException) {
+        } catch (MonnifyException|ConnectionException $e) {
+            $this->warn("Not confirmed yet: {$e->getMessage()}");
+            Log::warning('Settlement account still unconfirmed.', ['account' => $account->account_number, 'error' => $e->getMessage()]);
+
             return false;
         }
 

@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\PaymentSplit;
 use App\Models\SettlementParty;
 use App\Models\User;
+use App\Services\Monnify\MonnifyClient;
 use App\Support\InspectionFee;
 use App\Support\Settlement;
 use Illuminate\Http\Client\Request;
@@ -53,15 +54,33 @@ test('the checkout charge is capped and sits on top of the fee', function () {
 });
 
 test('payment is refused when a party has no sub-account', function () {
-    Settlement::monnifyConfig(Settlement::split(3_000_000, User::factory()->contractor()->create()));
+    config(['services.monnify.charges_sub_account' => 'MFY_SUB_CHARGES']);
+
+    Settlement::monnifyConfig(Settlement::split(3_000_000, User::factory()->contractor()->create()), 45_000);
 })->throws(ValidationException::class);
 
-test('the main account takes no split and the others are sent as amounts', function () {
+test('payment is refused when no charges sub-account is set', function () {
+    config(['services.monnify.charges_sub_account' => null]);
     SettlementParty::query()->update(['sub_account_code' => 'MFY_SUB_X']);
 
-    $config = Settlement::monnifyConfig(Settlement::split(3_000_000, User::factory()->contractor()->create()));
+    Settlement::monnifyConfig(Settlement::split(3_000_000, User::factory()->contractor()->create()), 45_000);
+})->throws(ValidationException::class);
 
-    expect($config)->toHaveCount(6)->and($config[0]['splitAmount'])->toEqual(12000.0);
+test('every share and the charge go to sub-accounts, so the merchant keeps nothing', function () {
+    config(['services.monnify.charges_sub_account' => 'MFY_SUB_CHARGES']);
+    SettlementParty::query()->update(['sub_account_code' => 'MFY_SUB_X']);
+    $inspector = User::factory()->contractor()->create();
+    $inspector->contractorProfile()->update(['sub_account_code' => 'MFY_SUB_INSPECTOR']);
+
+    $config = collect(Settlement::monnifyConfig(Settlement::split(3_000_000, $inspector->fresh()), 45_000));
+
+    $charges = $config->firstWhere('subAccountCode', 'MFY_SUB_CHARGES');
+    expect($config)->toHaveCount(8)
+        ->and($config->sum('splitAmount'))->toEqual(30450.0)
+        ->and($config->where('feeBearer', true))->toHaveCount(1)
+        ->and($charges['feeBearer'])->toBeTrue()
+        ->and($charges['splitAmount'])->toEqual(450.0)
+        ->and($config->firstWhere('subAccountCode', 'MFY_SUB_INSPECTOR')['splitAmount'])->toEqual(12000.0);
 });
 
 test('a bank account is confirmed and gets a sub-account', function () {
@@ -196,4 +215,16 @@ test('a Monnify endpoint problem is not reported as a bad account', function () 
         ->assertSessionHasNoErrors();
 
     expect($user->contractorProfile->fresh()->sub_account_code)->toBeNull();
+});
+
+test('switching Monnify keys never reuses the other account\'s token', function () {
+    MonnifyFake::fake(fn (string $reference) => MonnifyFake::transaction($reference));
+    $client = app(MonnifyClient::class);
+
+    $client->findByPaymentReference('KENS-1');
+    config(['services.monnify.api_key' => 'MK_PROD_KEY']);
+    $client->findByPaymentReference('KENS-1');
+
+    Http::assertSentCount(4);
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'auth/login') && str_contains($r->header('Authorization')[0] ?? '', base64_encode('MK_PROD_KEY:')));
 });

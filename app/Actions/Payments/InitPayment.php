@@ -48,7 +48,7 @@ class InitPayment
 
         $contractor = $inspection->contractor;
         $splits = Settlement::split($fee['totalKobo'], $contractor);
-        $splitConfig = config('services.monnify.split_enabled') ? Settlement::monnifyConfig($splits) : [];
+        $splitConfig = config('services.monnify.split_enabled') ? Settlement::monnifyConfig($splits, $fee['chargeKobo']) : [];
 
         $payment = Payment::query()->create([
             'inspection_id' => $inspection->id,

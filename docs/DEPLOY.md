@@ -194,6 +194,9 @@ Keep `MONNIFY_VERIFY_SIGNATURE=false` on the sandbox; set it to `true` with the
 live keys. Settlement sub-accounts belong to one Monnify account: after changing
 accounts, set the parties' accounts again (Admin → Settlements) and have
 inspectors re-save their bank details before turning `MONNIFY_SPLIT_ENABLED` on.
+Every party, Admin & KE HQ included, needs a confirmed account, and
+`MONNIFY_CHARGES_SUB_ACCOUNT` must hold the sub-account code that receives the
+checkout charge: it bears Monnify's fee, so the main account keeps nothing.
 
 ## What runs on its own
 

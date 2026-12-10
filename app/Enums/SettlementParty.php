@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * Who shares each inspection fee. Admin & KE HQ is Monnify's main account, so
- * it needs no sub-account and takes whatever the others don't.
+ * Who shares each inspection fee. Every party settles to its own sub-account;
+ * Admin & KE HQ also takes the kobo left over from rounding.
  */
 enum SettlementParty: string
 {

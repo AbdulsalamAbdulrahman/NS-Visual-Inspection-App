@@ -22,8 +22,6 @@ use Illuminate\Support\Facades\Http;
  */
 class MonnifyClient
 {
-    private const TOKEN_CACHE_KEY = 'monnify.access_token';
-
     private const FALLBACK_BANKS = [
         ['code' => '044', 'name' => 'Access Bank'],
         ['code' => '050', 'name' => 'Ecobank'],
@@ -121,7 +119,7 @@ class MonnifyClient
     public function banks(): array
     {
         /** @var list<array{code: string, name: string}> */
-        return Cache::remember('monnify.banks', 86_400, function (): array {
+        return Cache::remember($this->cacheKey('banks'), 86_400, function (): array {
             $response = $this->authorised()->get('/api/v1/banks');
             $json = $response->successful() ? $response->json('responseBody') : null;
 
@@ -190,7 +188,7 @@ class MonnifyClient
             'bankCode' => $bankCode,
             'accountNumber' => $accountNumber,
             'email' => $email,
-            'defaultSplitPercentage' => 0,
+            'defaultSplitPercentage' => 100,
         ]]);
         $json = $response->json();
         $code = is_array($json) ? ($json['responseBody'][0]['subAccountCode'] ?? null) : null;
@@ -235,9 +233,18 @@ class MonnifyClient
     /**
      * Bearer token, cached until shortly before it expires.
      */
+    /**
+     * Cache keys carry the account (base URL + API key), so switching from the
+     * sandbox to live keys never reuses the other account's token or data.
+     */
+    private function cacheKey(string $name): string
+    {
+        return 'monnify.'.$name.'.'.sha1(config('services.monnify.base_url').'|'.config('services.monnify.api_key'));
+    }
+
     private function token(): string
     {
-        $cached = Cache::get(self::TOKEN_CACHE_KEY);
+        $cached = Cache::get($this->cacheKey('access_token'));
 
         if (is_string($cached) && $cached !== '') {
             return $cached;
@@ -259,7 +266,7 @@ class MonnifyClient
             throw new MonnifyException('Monnify did not return an access token.');
         }
 
-        Cache::put(self::TOKEN_CACHE_KEY, $token, $ttl);
+        Cache::put($this->cacheKey('access_token'), $token, $ttl);
 
         return $token;
     }
@@ -273,7 +280,7 @@ class MonnifyClient
 
         if (! $response->successful() || ! is_array($json) || ($json['requestSuccessful'] ?? false) !== true) {
             if ($response->status() === 401) {
-                Cache::forget(self::TOKEN_CACHE_KEY);
+                Cache::forget($this->cacheKey('access_token'));
             }
 
             $message = is_array($json) ? ($json['responseMessage'] ?? null) : null;
