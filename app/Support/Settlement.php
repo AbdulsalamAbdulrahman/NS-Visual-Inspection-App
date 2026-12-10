@@ -89,6 +89,27 @@ final class Settlement
             'splitAmount' => round($chargeKobo / 100, 2),
         ];
 
-        return $config;
+        // Parties may share a bank account (and so a sub-account); Monnify takes
+        // each sub-account once, so their amounts are added together.
+        $merged = [];
+
+        foreach ($config as $entry) {
+            $code = $entry['subAccountCode'];
+
+            if (! isset($merged[$code])) {
+                $merged[$code] = $entry;
+
+                continue;
+            }
+
+            $merged[$code]['splitAmount'] = round($merged[$code]['splitAmount'] + $entry['splitAmount'], 2);
+
+            if ($entry['feeBearer']) {
+                $merged[$code]['feeBearer'] = true;
+                $merged[$code]['feePercentage'] = 100;
+            }
+        }
+
+        return array_values($merged);
     }
 }

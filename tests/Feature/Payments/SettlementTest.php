@@ -75,12 +75,26 @@ test('every share and the charge go to sub-accounts, so the merchant keeps nothi
     $config = collect(Settlement::monnifyConfig(Settlement::split(3_000_000, $inspector->fresh()), 45_000));
 
     $charges = $config->firstWhere('subAccountCode', 'MFY_SUB_CHARGES');
-    expect($config)->toHaveCount(8)
+    expect($config)->toHaveCount(3)
         ->and($config->sum('splitAmount'))->toEqual(30450.0)
+        ->and($config->firstWhere('subAccountCode', 'MFY_SUB_X')['splitAmount'])->toEqual(18000.0)
         ->and($config->where('feeBearer', true))->toHaveCount(1)
         ->and($charges['feeBearer'])->toBeTrue()
         ->and($charges['splitAmount'])->toEqual(450.0)
         ->and($config->firstWhere('subAccountCode', 'MFY_SUB_INSPECTOR')['splitAmount'])->toEqual(12000.0);
+});
+
+test('parties sharing a sub-account are sent to Monnify once, with their amounts added', function () {
+    config(['services.monnify.charges_sub_account' => 'MFY_SUB_SHARED']);
+    SettlementParty::query()->update(['sub_account_code' => 'MFY_SUB_SHARED']);
+    $inspector = User::factory()->contractor()->create();
+    $inspector->contractorProfile()->update(['sub_account_code' => 'MFY_SUB_INSPECTOR']);
+
+    $config = Settlement::monnifyConfig(Settlement::split(3_000_000, $inspector->fresh()), 45_000);
+
+    expect($config)->toHaveCount(2)
+        ->and(collect($config)->firstWhere('subAccountCode', 'MFY_SUB_SHARED'))->toMatchArray(['splitAmount' => 18450.0, 'feeBearer' => true])
+        ->and(collect($config)->firstWhere('subAccountCode', 'MFY_SUB_INSPECTOR')['splitAmount'])->toEqual(12000.0);
 });
 
 test('a bank account is confirmed and gets a sub-account', function () {
